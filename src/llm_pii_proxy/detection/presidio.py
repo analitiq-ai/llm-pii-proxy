@@ -43,6 +43,23 @@ _MASTERCARD_2_SERIES = Pattern(
 # S2: Presidio gives identical results without these, at about half the NER time.
 _UNUSED_SPACY_COMPONENTS = ("tagger", "parser", "attribute_ruler", "lemmatizer")
 
+# The model's NER labels Presidio maps to no entity. Presidio logs a warning for each one found,
+# on every request, unless it is ignored. Results are the same either way: only mapped labels can
+# match the entities asked for.
+_UNMAPPED_NER_LABELS = (
+    "CARDINAL",
+    "EVENT",
+    "FAC",
+    "LANGUAGE",
+    "LAW",
+    "MONEY",
+    "ORDINAL",
+    "PERCENT",
+    "PRODUCT",
+    "QUANTITY",
+    "WORK_OF_ART",
+)
+
 
 class Analyzer(Protocol):
     def analyze(
@@ -83,6 +100,7 @@ def build_engine() -> AnalyzerEngine:
         nlp_configuration={
             "nlp_engine_name": "spacy",
             "models": [{"lang_code": "en", "model_name": "en_core_web_lg"}],
+            "ner_model_configuration": {"labels_to_ignore": list(_UNMAPPED_NER_LABELS)},
         }
     )
     engine = AnalyzerEngine(

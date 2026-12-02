@@ -1,3 +1,4 @@
+import logging
 import socket
 import threading
 from dataclasses import dataclass
@@ -42,6 +43,20 @@ def test_entity_map_is_research_r5():
 
 def test_spacy_pipeline_is_tok2vec_and_ner_only(presidio_engine):
     assert presidio_engine.nlp_engine.nlp["en"].pipe_names == ["tok2vec", "ner"]
+
+
+def test_every_ner_label_is_mapped_or_ignored(presidio_engine):
+    # Presidio logs a warning for each entity of a label in neither, on every request.
+    config = presidio_engine.nlp_engine.ner_model_configuration
+    labels = set(presidio_engine.nlp_engine.nlp["en"].get_pipe("ner").labels)
+    assert labels <= set(config.model_to_presidio_entity_mapping) | set(config.labels_to_ignore)
+
+
+async def test_unmapped_entities_log_nothing(detector, caplog):
+    text = "The 3 tickets to the Super Bowl cost $40 at the Golden Gate Bridge, about 5 percent."
+    with caplog.at_level(logging.WARNING, logger="presidio-analyzer"):
+        await detector.detect([text])
+    assert not [r for r in caplog.records if r.name == "presidio-analyzer"]
 
 
 async def test_categories_from_real_engine(detector):

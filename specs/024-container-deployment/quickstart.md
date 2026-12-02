@@ -120,8 +120,10 @@ Expected: 0 hits. Never run this search with the real key.
 ## V6: sidecar stops (US2 scenario 3, SC-005)
 
 With V3 running: `docker compose stop privatemode`. Within 10 s the report shows `sidecar: unreachable` and
-`ready: false`. The V3 request answers `503` with `retry-after: 5` and nothing reaches Anthropic
-(`x-pii-proxy-scrubbed: none`). `docker compose start privatemode`: ready again within 60 s.
+`ready: false`. A request with text the session has not sent before answers `503` with `retry-after: 5`
+and nothing reaches Anthropic (`x-pii-proxy-scrubbed: none`). Resending the V3 request's text proves
+nothing: the session's scrub cache already holds it, so it is forwarded scrubbed without the pass.
+`docker compose start privatemode`: ready again within 60 s.
 
 ## V7: shim (US3, SC-006)
 

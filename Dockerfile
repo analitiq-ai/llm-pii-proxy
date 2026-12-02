@@ -34,9 +34,13 @@ FROM python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefee
 ARG DEBIAN_SNAPSHOT
 ARG REVISION=unknown
 ARG VERSION=dev
+# The base image's own packages are upgraded from the snapshot too. pip goes: the app runs from the
+# uv-built venv, and pip's vendored packages would only carry vulnerabilities.
 RUN apt-get -o APT::Snapshot=${DEBIAN_SNAPSHOT} update \
+    && apt-get -o APT::Snapshot=${DEBIAN_SNAPSHOT} upgrade -y \
     && apt-get -o APT::Snapshot=${DEBIAN_SNAPSHOT} install -y --no-install-recommends poppler-utils \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m pip uninstall -y pip
 COPY --from=build /app/.venv /app/.venv
 COPY --from=build /src/.tools/gitleaks-sidecar /opt/llm-pii-proxy/gitleaks-sidecar
 # The marker lets the entry point bind 0.0.0.0 (research R2). A new trace volume takes /traces' owner

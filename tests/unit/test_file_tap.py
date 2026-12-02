@@ -18,6 +18,7 @@ from llm_pii_proxy.tracing.record import Leg, TraceRecord
 
 UID = os.getuid()
 DAY_S = 24 * 3600
+CAP = 1 << 30  # 1 GiB: never reached unless a test means to
 
 
 def mode(path) -> int:
@@ -50,7 +51,7 @@ def traces(tmp_path):
 
 def test_missing_directory_created_owner_only(tmp_path):
     directory = tmp_path / "state" / "traces"
-    FileTap.open(directory, DAY_S, UID)
+    FileTap.open(directory, DAY_S, UID, CAP)
     assert directory.is_dir()
     assert mode(directory) == 0o700
 
@@ -65,7 +66,7 @@ def test_directory_inside_git_tree_rejected(tmp_path, git_entry):
         (repo / ".git").write_text("gitdir: elsewhere\n")
     directory = repo / "deep" / "traces"
     with pytest.raises(TraceDirError, match=f"{directory}.*git working tree"):
-        FileTap.open(directory, DAY_S, UID)
+        FileTap.open(directory, DAY_S, UID, CAP)
     assert not directory.exists()
 
 
@@ -74,14 +75,14 @@ def test_directory_with_wrong_mode_rejected(traces, bad_mode):
     traces.chmod(bad_mode)
     try:
         with pytest.raises(TraceDirError, match=f"{traces}.*{bad_mode:04o}.*0700"):
-            FileTap.open(traces, DAY_S, UID)
+            FileTap.open(traces, DAY_S, UID, CAP)
     finally:
         traces.chmod(0o700)
 
 
 def test_directory_owned_by_another_user_rejected(traces):
     with pytest.raises(TraceDirError, match=f"{traces}.*owned by uid {UID}"):
-        FileTap.open(traces, DAY_S, UID + 1)
+        FileTap.open(traces, DAY_S, UID + 1, CAP)
 
 
 def test_trace_file_with_wrong_mode_rejected(traces):
@@ -89,7 +90,7 @@ def test_trace_file_with_wrong_mode_rejected(traces):
     trace_file.write_text("")
     trace_file.chmod(0o644)
     with pytest.raises(TraceDirError, match=f"{trace_file}.*0644.*0600"):
-        FileTap.open(traces, DAY_S, UID)
+        FileTap.open(traces, DAY_S, UID, CAP)
 
 
 def test_trace_file_owned_by_another_user_rejected(traces, monkeypatch):
@@ -108,7 +109,7 @@ def test_trace_file_owned_by_another_user_rejected(traces, monkeypatch):
 
     monkeypatch.setattr(file_tap.os, "lstat", lstat)
     with pytest.raises(TraceDirError, match=f"{trace_file}.*owned by uid {UID + 1}"):
-        FileTap.open(traces, DAY_S, UID)
+        FileTap.open(traces, DAY_S, UID, CAP)
 
 
 def vanish_on_lstat(monkeypatch, gone) -> list[str]:
@@ -132,7 +133,7 @@ def test_trace_file_removed_during_open_is_skipped(traces, monkeypatch):
     gone.write_text("")
     gone.chmod(0o600)
     vanished = vanish_on_lstat(monkeypatch, gone)
-    FileTap.open(traces, DAY_S, UID)
+    FileTap.open(traces, DAY_S, UID, CAP)
     assert vanished == [os.fspath(gone)]
 
 
@@ -140,14 +141,14 @@ def test_symlinked_directory_rejected(tmp_path, traces):
     link = tmp_path / "link"
     link.symlink_to(traces)
     with pytest.raises(TraceDirError, match="not a directory"):
-        FileTap.open(link, DAY_S, UID)
+        FileTap.open(link, DAY_S, UID, CAP)
 
 
 # Writing
 
 
 def test_record_appended_as_one_line_owner_only(traces):
-    tap = FileTap.open(traces, DAY_S, UID)
+    tap = FileTap.open(traces, DAY_S, UID, CAP)
     record = make_record()
     tap.record(record)
     tap.record(record)
@@ -160,20 +161,20 @@ def test_record_appended_as_one_line_owner_only(traces):
 
 @pytest.mark.parametrize("session_id", ["../escape", "a/b", "x" * 129, "sp ace"])
 def test_unsafe_session_id_hashed(traces, session_id):
-    FileTap.open(traces, DAY_S, UID).record(make_record(session_id))
+    FileTap.open(traces, DAY_S, UID, CAP).record(make_record(session_id))
     expected = hashlib.sha256(session_id.encode()).hexdigest() + ".jsonl"
     assert [p.name for p in traces.iterdir()] == [expected]
 
 
 def test_record_without_session_goes_to_no_session_file(traces):
-    FileTap.open(traces, DAY_S, UID).record(make_record(None))
+    FileTap.open(traces, DAY_S, UID, CAP).record(make_record(None))
     assert [p.name for p in traces.iterdir()] == ["_no-session.jsonl"]
 
 
 def test_symlink_at_file_path_not_followed(tmp_path, traces):
     target = tmp_path / "target"
     target.write_text("")
-    tap = FileTap.open(traces, DAY_S, UID)
+    tap = FileTap.open(traces, DAY_S, UID, CAP)
     (traces / "sess-1.jsonl").symlink_to(target)
     with pytest.raises(OSError):
         tap.record(make_record())
@@ -181,7 +182,7 @@ def test_symlink_at_file_path_not_followed(tmp_path, traces):
 
 
 def test_short_write_raises(traces, monkeypatch):
-    tap = FileTap.open(traces, DAY_S, UID)
+    tap = FileTap.open(traces, DAY_S, UID, CAP)
     real_write = os.write
     monkeypatch.setattr(file_tap.os, "write", lambda fd, data: real_write(fd, data[:-1]))
     with pytest.raises(OSError, match="short write"):
@@ -198,8 +199,54 @@ def test_sweep_deletes_only_expired_trace_files(traces):
         path.write_text("")
         path.chmod(0o600)
         os.utime(path, (now - age, now - age))
-    FileTap.open(traces, DAY_S, UID).sweep(now)
+    FileTap.open(traces, DAY_S, UID, CAP).sweep(now)
     assert sorted(p.name for p in traces.iterdir()) == ["fresh.jsonl", "notes.txt"]
+
+
+def write_aged(path, size: int, age_s: float, now: float) -> None:
+    path.write_bytes(b"x" * size)
+    path.chmod(0o600)
+    os.utime(path, (now - age_s, now - age_s))
+
+
+def test_sweep_deletes_oldest_until_total_is_under_the_cap(traces):
+    now = time.time()
+    for name, age in (("a", 400), ("b", 300), ("c", 200), ("d", 100)):
+        write_aged(traces / f"{name}.jsonl", 100, age, now)
+    FileTap.open(traces, DAY_S, UID, 250).sweep(now)
+    assert sorted(p.name for p in traces.iterdir()) == ["c.jsonl", "d.jsonl"]
+
+
+def test_cap_applies_after_the_ttl(traces):
+    now = time.time()
+    write_aged(traces / "expired.jsonl", 10, DAY_S + 60, now)
+    write_aged(traces / "old.jsonl", 100, 200, now)
+    write_aged(traces / "new.jsonl", 100, 100, now)
+    FileTap.open(traces, DAY_S, UID, 150).sweep(now)
+    assert sorted(p.name for p in traces.iterdir()) == ["new.jsonl"]
+
+
+def test_total_at_or_under_the_cap_keeps_every_file(traces):
+    now = time.time()
+    write_aged(traces / "a.jsonl", 100, 200, now)
+    write_aged(traces / "b.jsonl", 100, 100, now)
+    FileTap.open(traces, DAY_S, UID, 200).sweep(now)
+    assert sorted(p.name for p in traces.iterdir()) == ["a.jsonl", "b.jsonl"]
+
+
+def test_a_single_file_larger_than_the_cap_is_deleted(traces):
+    now = time.time()
+    write_aged(traces / "huge.jsonl", 500, 100, now)
+    FileTap.open(traces, DAY_S, UID, 250).sweep(now)
+    assert list(traces.iterdir()) == []
+
+
+def test_cap_counts_only_trace_files(traces):
+    now = time.time()
+    write_aged(traces / "notes.txt", 1000, 500, now)
+    write_aged(traces / "a.jsonl", 100, 100, now)
+    FileTap.open(traces, DAY_S, UID, 150).sweep(now)
+    assert sorted(p.name for p in traces.iterdir()) == ["a.jsonl", "notes.txt"]
 
 
 def test_sweep_continues_past_a_failing_entry_then_raises(traces, monkeypatch, caplog):
@@ -209,7 +256,7 @@ def test_sweep_continues_past_a_failing_entry_then_raises(traces, monkeypatch, c
         path.write_text("")
         path.chmod(0o600)
         os.utime(path, (now - 2 * DAY_S, now - 2 * DAY_S))
-    tap = FileTap.open(traces, DAY_S, UID)
+    tap = FileTap.open(traces, DAY_S, UID, CAP)
     real_unlink = Path.unlink
     failed = []
 
@@ -233,7 +280,7 @@ def test_sweep_skips_a_file_removed_after_listing(traces, monkeypatch, caplog):
         path.write_text("")
         path.chmod(0o600)
         os.utime(path, (now - 2 * DAY_S, now - 2 * DAY_S))
-    tap = FileTap.open(traces, DAY_S, UID)
+    tap = FileTap.open(traces, DAY_S, UID, CAP)
     vanished = vanish_on_lstat(monkeypatch, gone)
     with caplog.at_level(logging.WARNING):
         tap.sweep(now)

@@ -34,7 +34,7 @@ def trace_dir(tmp_path):
 def traced(make_proxy, regex_detector, trace_dir):
     def make(legs=BOTH, tap=None):
         if tap is None:
-            tap = FileTap.open(trace_dir, 3600, os.getuid())
+            tap = FileTap.open(trace_dir, 3600, os.getuid(), 1 << 30)
         return make_proxy([regex_detector], tap=tap, trace_legs=legs)
 
     return make
@@ -180,7 +180,7 @@ class FailingDetector:
 async def test_rejected_request_forwards_and_records_nothing(
     make_proxy, regex_detector, upstream, trace_dir, rejection
 ):
-    tap = FileTap.open(trace_dir, 3600, os.getuid())
+    tap = FileTap.open(trace_dir, 3600, os.getuid(), 1 << 30)
     if rejection == "invalid body":
         proxy, request = make_proxy([regex_detector], tap=tap, trace_legs=BOTH), {"content": b"{"}
     else:
@@ -267,7 +267,7 @@ async def test_tracing_never_changes_traffic(
     body = STREAM_BODY if streamed else BODY
     setups = {
         "off": {},
-        "on": {"tap": FileTap.open(trace_dir, 3600, os.getuid()), "trace_legs": ALL},
+        "on": {"tap": FileTap.open(trace_dir, 3600, os.getuid(), 1 << 30), "trace_legs": ALL},
         "failing": {"tap": FailingTap(), "trace_legs": ALL},
     }
     seen = {}
@@ -365,7 +365,9 @@ async def test_request_rejected_before_forwarding_records_only_client_in(
     make_proxy, regex_detector, upstream, trace_dir, headers, content, detector, session_id, file
 ):
     detectors = [regex_detector] if detector == "regex" else [FailingDetector()]
-    proxy = make_proxy(detectors, tap=FileTap.open(trace_dir, 3600, os.getuid()), trace_legs=ALL)
+    proxy = make_proxy(
+        detectors, tap=FileTap.open(trace_dir, 3600, os.getuid(), 1 << 30), trace_legs=ALL
+    )
     r = await proxy.post("/v1/messages", content=content, headers=headers)
     assert r.status_code == 400
     assert not upstream.calls

@@ -26,7 +26,7 @@ def test_defaults_match_quickstart_table():
     assert s.secret_detector_path == Path.cwd() / ".tools/gitleaks-sidecar"
     assert s.lists_path == Path("~/.config/llm-pii-proxy/lists.toml").expanduser()
     assert s.confidential_enabled is False
-    assert s.confidential_url == "http://127.0.0.1:8080"
+    assert s.confidential_url == "http://127.0.0.1:8081"
     assert s.confidential_model == "gpt-oss-120b"
     assert s.confidential_timeout_s == 30
     assert s.confidential_chunk_chars == 6000
@@ -36,6 +36,12 @@ def test_defaults_match_quickstart_table():
     assert s.media_vision_model == "glm-5.3-flash"
     assert s.media_concurrency == 4
     assert s.media_cache_entries == 256
+    assert s.pii_detection_enabled is True
+    assert s.secret_detection_enabled is True
+    assert s.shim_enabled is False
+    assert s.shim_port == 8080
+    assert s.shim_token is None
+    assert s.trace_max_mb == 1024
 
 
 def test_reads_prefixed_environment(monkeypatch):
@@ -170,3 +176,76 @@ def test_viewer_port_defaults_to_8765_and_reads_its_variable(monkeypatch):
     monkeypatch.setenv("PII_PROXY_VIEWER_PORT", "0")
     with pytest.raises(ValidationError):
         Settings()
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [("shim_port", 0), ("shim_port", 70000), ("trace_max_mb", 0), ("trace_max_mb", -1)],
+)
+def test_invalid_new_values_raise_at_construction(field, value):
+    with pytest.raises(ValidationError):
+        Settings(**{field: value})
+
+
+def test_shim_token_never_shown(monkeypatch):
+    monkeypatch.setenv("PII_PROXY_SHIM_TOKEN", "t" * 40)
+    s = Settings()
+    assert s.shim_token.get_secret_value() == "t" * 40
+    assert "t" * 40 not in repr(s) and "t" * 40 not in str(s)
+
+
+DETECTORS_OFF = {"pii_detection_enabled": False, "secret_detection_enabled": False}
+
+
+@pytest.mark.parametrize(
+    "on,named",
+    [
+        ({"confidential_enabled": True}, ["PII_PROXY_CONFIDENTIAL_ENABLED"]),
+        ({"media_enabled": True}, ["PII_PROXY_MEDIA_ENABLED"]),
+        ({"trace_legs": "upstream_out"}, ["PII_PROXY_TRACE_LEGS"]),
+        (
+            {"confidential_enabled": True, "media_enabled": True},
+            ["PII_PROXY_CONFIDENTIAL_ENABLED", "PII_PROXY_MEDIA_ENABLED"],
+        ),
+    ],
+)
+def test_scrubbing_features_refused_with_both_detectors_off(on, named):
+    with pytest.raises(ValidationError) as e:
+        Settings(**DETECTORS_OFF, **on)
+    message = str(e.value)
+    assert all(name in message for name in named)
+    assert "PII_PROXY_PII_DETECTION_ENABLED" in message
+    assert "PII_PROXY_SECRET_DETECTION_ENABLED" in message
+
+
+def test_both_detectors_off_alone_is_valid_settings():
+    # The entry points refuse it (nothing to serve); the shim alone may still run.
+    s = Settings(**DETECTORS_OFF, shim_enabled=True)
+    assert s.proxy_served is False
+
+
+@pytest.mark.parametrize("pii,secret", [(True, False), (False, True)])
+def test_one_detector_keeps_every_feature(pii, secret):
+    s = Settings(
+        pii_detection_enabled=pii,
+        secret_detection_enabled=secret,
+        confidential_enabled=True,
+        media_enabled=True,
+        trace_legs="upstream_out",
+    )
+    assert s.proxy_served is True
+
+
+def test_derived_properties():
+    s = Settings()
+    assert (s.tracing_on, s.proxy_served, s.viewer_served, s.needs_privatemode) == (
+        False,
+        True,
+        False,
+        False,
+    )
+    s = Settings(trace_legs="upstream_out")
+    assert s.tracing_on and s.viewer_served
+    assert Settings(**DETECTORS_OFF).viewer_served is False
+    for switch in ("confidential_enabled", "media_enabled", "shim_enabled"):
+        assert Settings(**{switch: True}).needs_privatemode is True

@@ -57,7 +57,10 @@ def test_node_tests_pass():
     version = subprocess.run([found, "--version"], capture_output=True, text=True).stdout
     assert int(version.lstrip("v").split(".")[0]) >= 22, f"node {version.strip()} is older than 22"
     result = subprocess.run(
-        [found, "--test", "tests/viewer/*.test.js"], cwd=ROOT, capture_output=True, text=True
+        [found, "--test", "--test-reporter=tap", "tests/viewer/*.test.js"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
     )
     ran = re.search(r"^# tests (\d+)$", result.stdout, re.MULTILINE)
     assert ran and int(ran[1]) > 0, f"no viewer tests ran:\n{result.stdout}{result.stderr}"
@@ -85,7 +88,7 @@ def test_viewer_reads_what_the_proxy_writes(tmp_path):
     request; it reports a line that is not a record and ignores files in subdirectories and files
     that are not .jsonl."""
     directory = tmp_path / "traces"
-    tap = FileTap.open(directory, ttl_s=3600, uid=os.getuid())
+    tap = FileTap.open(directory, ttl_s=3600, uid=os.getuid(), max_bytes=1 << 30)
     moment = datetime(2026, 11, 25, 10, 0, tzinfo=UTC)
 
     def write(session_id, request_id, leg, payload, complete=True, seconds=0, status=200):

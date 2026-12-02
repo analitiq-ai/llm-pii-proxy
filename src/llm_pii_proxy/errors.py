@@ -75,6 +75,11 @@ class UpstreamUnavailable(ProxyError):
     error_type = "api_error"
 
 
+class ShimUnauthorized(ProxyError):
+    status = 401
+    error_type = "authentication_error"
+
+
 def as_proxy_error(failure: BaseException, step: str) -> ProxyError:
     """`failure` as the error the client gets: itself if a ProxyError, else one naming `step`."""
     if isinstance(failure, ProxyError):

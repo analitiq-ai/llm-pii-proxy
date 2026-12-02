@@ -1,4 +1,6 @@
+import logging
 import re
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -22,6 +24,17 @@ UPSTREAM = "https://upstream.test"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = REPO_ROOT / "tests" / "fixtures"
 SECRET_DETECTOR_BINARY = REPO_ROOT / ".tools" / "gitleaks-sidecar"
+
+
+@pytest.fixture(autouse=True)
+def _restore_logging():
+    """An entry point's `logs.configure()` replaces the root logger's handlers and the excepthook;
+    later tests must not inherit them."""
+    root = logging.getLogger()
+    saved = root.handlers[:], root.level, sys.excepthook
+    yield
+    root.handlers[:], root.level, sys.excepthook = saved
+    logging.captureWarnings(False)
 
 
 @pytest.fixture

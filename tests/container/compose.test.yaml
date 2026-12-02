@@ -1,0 +1,45 @@
+# Container-test overrides (research R13): the image under test, the test's own `.env`, and stub
+# upstreams. Paths are relative to the repository root, the project directory.
+services:
+  main:
+    image: ${PII_PROXY_IMAGE}
+    # Only the test's own file: without !override Compose would also load the checkout's `.env`.
+    env_file: !override
+      - path: ${PII_TEST_ENV_FILE}
+    environment:
+      PII_PROXY_UPSTREAM_URL: http://stub-anthropic:9000
+
+  stub-anthropic:
+    image: ${PII_PROXY_IMAGE}
+    entrypoint: ["python", "/stubs/stubs.py"]
+    command: ["anthropic", "9000"]
+    volumes:
+      - type: bind
+        source: ./tests/container/stubs.py
+        target: /stubs/stubs.py
+        read_only: true
+    # Its own check: the image's would never pass for a stub. A disabled check is no way out:
+    # Compose 2.38 (the oldest supported, pinned in CI) fails `up --wait` with "has no healthcheck
+    # configured".
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9000), 1)"]
+      interval: 10s
+      start_period: 30s
+      start_interval: 1s
+
+  # The vendor sidecar replaced by a stub; its secret, user, read-only root, capabilities and
+  # `/workspace` tmpfs stay as compose.yaml sets them.
+  privatemode:
+    image: ${PII_PROXY_IMAGE}
+    entrypoint: ["python", "/stubs/stubs.py"]
+    command: ["privatemode", "8080"]
+    volumes:
+      - type: bind
+        source: ./tests/container/stubs.py
+        target: /stubs/stubs.py
+        read_only: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8080), 1)"]
+      interval: 10s
+      start_period: 30s
+      start_interval: 1s

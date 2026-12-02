@@ -161,6 +161,29 @@ async def test_call_timeout_fails_then_recovers(binary):
         await d.close()
 
 
+async def test_call_cancelled_between_write_and_read_kills_the_process(detector, monkeypatch):
+    # The readiness probe or shutdown can cancel a call mid-way (research R4). The old process
+    # would still owe that call's answer, so the next call must not read from it.
+    process = detector._process
+    reading = asyncio.Event()
+
+    async def blocked_readline():
+        reading.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(process.stdout, "readline", blocked_readline)
+    call = asyncio.create_task(detector.detect(["x = 1"]))
+    await reading.wait()
+    call.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await call
+    assert process.returncode is not None
+    async with asyncio.timeout(10):
+        (spans,) = await detector.detect([f"GITHUB_TOKEN={GITHUB}"])
+    assert covered(f"GITHUB_TOKEN={GITHUB}", spans, GITHUB)
+    assert detector.pid != process.pid
+
+
 async def test_base64_encoded_secret_replaced_as_encoded_run(detector):
     text = f"payload:\n  {ENCODED_GITHUB}\nend\n"
     (spans,) = await detector.detect([text])

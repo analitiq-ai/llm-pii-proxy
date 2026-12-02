@@ -563,6 +563,7 @@ dependencies = [
     { name = "presidio-analyzer" },
     { name = "pydantic-settings" },
     { name = "starlette" },
+    { name = "tldextract" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -585,6 +586,7 @@ requires-dist = [
     { name = "presidio-analyzer", specifier = ">=2.2.366" },
     { name = "pydantic-settings", specifier = ">=2.16.3" },
     { name = "starlette", specifier = ">=1.10.0" },
+    { name = "tldextract", specifier = ">=5.4.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
 ]
 

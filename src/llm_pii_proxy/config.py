@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Annotated, Any, Self
 
 import httpx
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from llm_pii_proxy.detection.chunking import DEFAULT_OVERLAP
@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     secret_detector_path: Path = Path(".tools/gitleaks-sidecar")
     lists_path: Path = Path("~/.config/llm-pii-proxy/lists.toml")
     confidential_enabled: bool = False
-    confidential_url: str = "http://127.0.0.1:8080"
+    confidential_url: str = "http://127.0.0.1:8081"
     confidential_model: str = "gpt-oss-120b"
     confidential_timeout_s: float = Field(30, gt=0)
     confidential_chunk_chars: int = Field(6000, gt=DEFAULT_OVERLAP)
@@ -39,6 +39,13 @@ class Settings(BaseSettings):
     trace_dir: Path = Path("~/.local/state/llm-pii-proxy/traces")
     trace_ttl_h: float = Field(24, gt=0)
     trace_raw: bool = False
+    trace_max_mb: int = Field(1024, gt=0)
+    pii_detection_enabled: bool = True
+    secret_detection_enabled: bool = True
+    shim_enabled: bool = False
+    shim_port: int = Field(8080, ge=1, le=65535)
+    # Its length rule is the shim's own start check (llm_pii_proxy.shim.require_token).
+    shim_token: SecretStr | None = None
 
     @field_validator("host")
     @classmethod
@@ -78,6 +85,43 @@ class Settings(BaseSettings):
                 "set PII_PROXY_TRACE_RAW=true to record them"
             )
         return self
+
+    @model_validator(mode="after")
+    def _scrubbing_needs_a_detector(self) -> Self:
+        # These features act on scrubbed requests: with no local detector nothing would be scrubbed.
+        if self.proxy_served:
+            return self
+        on = [
+            name
+            for name, enabled in (
+                ("PII_PROXY_CONFIDENTIAL_ENABLED", self.confidential_enabled),
+                ("PII_PROXY_MEDIA_ENABLED", self.media_enabled),
+                ("PII_PROXY_TRACE_LEGS", self.tracing_on),
+            )
+            if enabled
+        ]
+        if on:
+            raise ValueError(
+                f"{', '.join(on)} need a local detector: set PII_PROXY_PII_DETECTION_ENABLED or "
+                "PII_PROXY_SECRET_DETECTION_ENABLED to true"
+            )
+        return self
+
+    @property
+    def tracing_on(self) -> bool:
+        return bool(self.trace_legs)
+
+    @property
+    def proxy_served(self) -> bool:
+        return self.pii_detection_enabled or self.secret_detection_enabled
+
+    @property
+    def viewer_served(self) -> bool:
+        return self.proxy_served and self.tracing_on
+
+    @property
+    def needs_privatemode(self) -> bool:
+        return self.confidential_enabled or self.media_enabled or self.shim_enabled
 
     @field_validator("lists_path", "secret_detector_path", "trace_dir")
     @classmethod

@@ -45,7 +45,7 @@ services:
   privatemode:
     profiles: [privatemode]
     # v1.64.0
-    image: ghcr.io/edgelesssys/privatemode/privatemode-proxy@sha256:cf046abd3f6cbccccc69cc742533607235b756cb497f8d23d4b02f42fc223334
+    image: ghcr.io/edgelesssys/privatemode/privatemode-proxy@sha256:7b23d8ad37513cc4f0d5ddb1534d7707cbbfa07426e129d1d8f3b78babb7218c
     user: "10001:10001"
     read_only: true
     cap_drop: [ALL]

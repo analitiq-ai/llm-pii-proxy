@@ -1,0 +1,41 @@
+# Weekly, one pull request per ecosystem (research R12). The Go toolchain in
+# scripts/build-secret-detector.sh is bumped by hand; the Debian snapshot by snapshot.yml.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      uv:
+        patterns: ["*"]
+  # The Dockerfile's base image digests.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      docker:
+        patterns: ["*"]
+  # The Privatemode sidecar's digest in compose.yaml.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      docker-compose:
+        patterns: ["*"]
+  - package-ecosystem: gomod
+    directory: /sidecar/gitleaks
+    schedule:
+      interval: weekly
+    groups:
+      gomod:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]

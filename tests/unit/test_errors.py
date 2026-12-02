@@ -13,6 +13,7 @@ TABLE = [
     (errors.PrivatemodeInvalid, 502, "api_error", None),
     (errors.MediaRenderTimedOut, 503, "api_error", "5"),
     (errors.UpstreamUnavailable, 502, "api_error", None),
+    (errors.ShimUnauthorized, 401, "authentication_error", None),
 ]
 
 

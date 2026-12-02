@@ -53,13 +53,73 @@ def test_invalid_lists_fail_before_serving(settings, tmp_path, presidio_engine):
         build_app(settings.model_copy(update={"lists_path": bad}), presidio_engine)
 
 
-async def test_missing_secret_detector_fails_startup(settings, tmp_path, presidio_engine):
+async def test_missing_secret_detector_fails_startup(settings, tmp_path, presidio_engine, caplog):
+    # The JSON formatter drops exception messages; the reason is logged as a record of its own.
     app = build_app(
         settings.model_copy(update={"secret_detector_path": tmp_path / "nope"}), presidio_engine
     )
-    with pytest.raises(SecretDetectorStartupError):
+    with caplog.at_level(logging.ERROR), pytest.raises(SecretDetectorStartupError):
         async with app.router.lifespan_context(app):
             pass
+    [record] = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert record.getMessage().startswith(f"cannot run {tmp_path / 'nope'}")
+    assert record.exc_info is None
+
+
+@pytest.fixture
+def main_env(monkeypatch, tmp_path, secret_detector_binary):
+    """Environment for `main()`: nothing from the developer's shell, no real lists file; returns
+    the apps `uvicorn.run` was given."""
+    for name in list(os.environ):
+        if name.startswith("PII_PROXY_"):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("PII_PROXY_LISTS_PATH", str(tmp_path / "no-lists.toml"))
+    monkeypatch.setenv("PII_PROXY_SECRET_DETECTOR_PATH", str(secret_detector_binary))
+    monkeypatch.setenv("PII_PROXY_UPSTREAM_URL", UPSTREAM)
+    served = []
+    monkeypatch.setattr(main_module.uvicorn, "run", lambda app, **kw: served.append(app))
+    return served
+
+
+KEY = "AKIAZ3MHN4QWRT6YB5UX"
+CONTACT = "Write to jane.doe@example.com or call +1 415 555 0134."
+
+
+async def test_personal_data_detection_off_never_builds_the_engine(main_env, monkeypatch, upstream):
+    monkeypatch.setenv("PII_PROXY_PII_DETECTION_ENABLED", "false")
+    monkeypatch.setattr(main_module, "build_engine", lambda: pytest.fail("engine built"))
+    main_module.main()
+    [app] = main_env
+    upstream.post("/v1/messages").mock(return_value=message_response("ok"))
+    r = await post_through(app, f"{CONTACT} Key {KEY}")
+    assert r.status_code == 200
+    assert sent(upstream)["messages"][0]["content"] == f"{CONTACT} Key PII_SECRET_0001"
+
+
+async def test_secret_detection_off_starts_no_detector(
+    settings, presidio_engine, monkeypatch, tmp_path, upstream
+):
+    monkeypatch.setattr(main_module, "SecretDetector", lambda path: pytest.fail("detector made"))
+    update = {"secret_detection_enabled": False, "secret_detector_path": tmp_path / "nope"}
+    app = build_app(settings.model_copy(update=update), presidio_engine)
+    upstream.post("/v1/messages").mock(return_value=message_response("ok"))
+    r = await post_through(app, CONTACT)
+    assert r.status_code == 200
+    forwarded = sent(upstream)["messages"][0]["content"]
+    assert "jane.doe@example.com" not in forwarded and "555 0134" not in forwarded
+    assert "PII_EMAIL_0001" in forwarded and "PII_PHONE_0001" in forwarded
+
+
+def test_both_detectors_off_refuses_naming_both(main_env, monkeypatch, capsys):
+    monkeypatch.setenv("PII_PROXY_PII_DETECTION_ENABLED", "false")
+    monkeypatch.setenv("PII_PROXY_SECRET_DETECTION_ENABLED", "false")
+    with pytest.raises(SystemExit) as e:
+        main_module.main()
+    assert e.value.code == 2
+    assert main_env == []
+    [record] = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    assert "PII_PROXY_PII_DETECTION_ENABLED" in record["msg"]
+    assert "PII_PROXY_SECRET_DETECTION_ENABLED" in record["msg"]
 
 
 PRIVATEMODE = "http://privatemode.test"

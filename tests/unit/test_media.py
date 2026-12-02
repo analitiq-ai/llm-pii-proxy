@@ -482,16 +482,25 @@ async def test_an_unexpected_failure_becomes_a_proxy_error_without_content(
 
 async def test_a_pdf_render_that_overruns_is_killed_and_retryable(client, monkeypatch, tmp_path):
     slow = tmp_path / "slow-pdftoppm"
-    pid_file = tmp_path / "pid"
-    slow.write_text(f"#!/bin/sh\necho $$ > {pid_file}\nexec sleep 30\n")
+    slow.write_text("#!/bin/sh\nexec sleep 30\n")
     slow.chmod(0o700)
     monkeypatch.setattr(media_module, "PDFTOPPM", str(slow))
+    # The process as spawned: on a loaded machine the timeout can fire before the script runs.
+    spawned = []
+    spawn = asyncio.create_subprocess_exec
+
+    async def recording_spawn(*args, **kwargs):
+        spawned.append(await spawn(*args, **kwargs))
+        return spawned[-1]
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", recording_spawn)
     with pytest.raises(MediaRenderTimedOut, match="PDF rendering timed out") as raised:
         await render_pdf(make_pdf(["a"]), timeout_s=0.3)
     assert (raised.value.status, raised.value.headers()) == (503, {"retry-after": "5"})
-    pid = int(pid_file.read_text())
+    [process] = spawned
+    assert process.returncode is not None
     with pytest.raises(ProcessLookupError):
-        os.kill(pid, 0)
+        os.kill(process.pid, 0)
 
 
 @pytest.mark.parametrize("pdf_first", [True, False])

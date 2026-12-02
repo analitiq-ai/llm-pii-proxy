@@ -1,0 +1,9 @@
+.git
+.venv
+.tools
+specs
+tests
+scripts/e2e
+**/__pycache__
+.env
+**/.env

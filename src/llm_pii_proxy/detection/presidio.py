@@ -5,6 +5,7 @@ import threading
 from collections.abc import Sequence
 from typing import Any, Protocol
 
+import tldextract
 from presidio_analyzer import AnalyzerEngine, Pattern, RecognizerResult
 from presidio_analyzer.context_aware_enhancers import ContextAwareEnhancer
 from presidio_analyzer.nlp_engine import NlpEngineProvider
@@ -74,6 +75,10 @@ class _NoContextBoost(ContextAwareEnhancer):
 
 
 def build_engine() -> AnalyzerEngine:
+    # The email recognizer reads this extractor at call time. The default one downloads the
+    # public suffix list on first use and caches it on disk; this one uses the bundled list, no
+    # fetch, no cache.
+    tldextract.tldextract.TLD_EXTRACTOR = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
     provider = NlpEngineProvider(
         nlp_configuration={
             "nlp_engine_name": "spacy",

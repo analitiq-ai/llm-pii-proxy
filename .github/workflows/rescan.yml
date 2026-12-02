@@ -1,0 +1,77 @@
+# Weekly: the latest release's image scanned again with CI's settings, and an issue on a high or critical
+# finding that has a fixed version (contracts/release.md § Dependency updates).
+name: Rescan
+
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rescan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: The latest release's image
+        id: release
+        run: |
+          tag=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 \
+            --json tagName --jq '.[0].tagName // empty')
+          if [[ -z "$tag" ]]; then
+            echo "::notice::no release yet"
+            exit 0
+          fi
+          gh release download "$tag" --pattern compose.yaml
+          image=$(grep -oE 'ghcr\.io/analitiq-ai/llm-pii-proxy@sha256:[0-9a-f]{64}' compose.yaml)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        if: steps.release.outputs.image
+        with:
+          version: v0.77.0
+      # Exit 1 is a finding; anything else is a failed scan.
+      - name: Scan both architectures
+        id: scan
+        if: steps.release.outputs.image
+        env:
+          IMAGE: ${{ steps.release.outputs.image }}
+        run: |
+          found=false
+          for arch in amd64 arm64; do
+            status=0
+            trivy image --platform "linux/$arch" --severity HIGH,CRITICAL --ignore-unfixed \
+              --exit-code 1 --output "report-$arch.txt" "$IMAGE" || status=$?
+            case "$status" in
+              0) ;;
+              1) found=true ;;
+              *) exit "$status" ;;
+            esac
+          done
+          echo "found=$found" >> "$GITHUB_OUTPUT"
+      - name: Issue
+        if: steps.scan.outputs.found == 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          IMAGE: ${{ steps.release.outputs.image }}
+        run: |
+          title="Fixable high or critical vulnerabilities in $TAG"
+          { echo "Trivy, \`--severity HIGH,CRITICAL --ignore-unfixed\`, on \`$IMAGE\`:"
+            for arch in amd64 arm64; do
+              echo; echo "### $arch"; echo '```'; head -c 30000 "report-$arch.txt"; echo '```'
+            done; } > body.md
+          existing=$(gh issue list --state open --search "\"$title\" in:title" \
+            --json number --jq '.[0].number // empty')
+          if [[ -n "$existing" ]]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh issue create --title "$title" --body-file body.md
+          fi
+          exit 1

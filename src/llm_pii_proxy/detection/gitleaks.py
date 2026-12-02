@@ -167,6 +167,11 @@ class SecretDetector:
             response = _Response.model_validate_json(line)
             if response.id != self._last_id or len(response.findings) != len(texts):
                 raise ValueError("response does not match request")
+        except asyncio.CancelledError:
+            # The answer may still come; the next call must not read it as its own.
+            self._process = None
+            await kill_process(process)
+            raise
         except (TimeoutError, OSError, EOFError, ValueError) as e:
             # ValidationError is a ValueError. The cause stays generic: findings hold secrets.
             self._process = None

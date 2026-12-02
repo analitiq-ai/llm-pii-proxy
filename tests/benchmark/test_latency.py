@@ -130,7 +130,7 @@ async def test_tracing_adds_under_5ms_at_100kb(make_proxy, regex_detector, upstr
             200, content=TRACED_STREAM, headers={"content-type": "text/event-stream"}
         )
     )
-    tap = FileTap.open(tmp_path / "traces", 3600, os.getuid())
+    tap = FileTap.open(tmp_path / "traces", 3600, os.getuid(), 1 << 30)
     proxies = {
         "off": make_proxy([regex_detector]),
         "on": make_proxy([regex_detector], tap=tap, trace_legs=frozenset(Leg)),

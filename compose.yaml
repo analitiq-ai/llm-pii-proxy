@@ -1,0 +1,83 @@
+# The per-developer deployment (contracts/container.md). Settings go in `.env` next to this file;
+# `.env.example` lists them. Every port is published on the host's loopback only.
+name: llm-pii-proxy
+
+services:
+  main:
+    build: .
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    init: true
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    # Fixed by the deployment; these win over `.env`.
+    environment:
+      PII_PROXY_CONFIDENTIAL_URL: http://privatemode:8080
+      PII_PROXY_LISTS_PATH: /config/lists.toml
+      PII_PROXY_TRACE_DIR: /traces
+      COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
+    ports:
+      - 127.0.0.1:${PII_PROXY_PORT:-8787}:${PII_PROXY_PORT:-8787}
+      - 127.0.0.1:${PII_PROXY_SHIM_PORT:-8080}:${PII_PROXY_SHIM_PORT:-8080}
+      - 127.0.0.1:${PII_PROXY_VIEWER_PORT:-8765}:${PII_PROXY_VIEWER_PORT:-8765}
+    volumes:
+      - type: bind
+        source: ${PII_DEPLOY_LISTS_FILE:-${HOME}/.config/llm-pii-proxy/lists.toml}
+        target: /config/lists.toml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: volume
+        source: traces
+        target: /traces
+    # Started first when the sidecar is on; with it off, main starts alone.
+    depends_on:
+      privatemode:
+        condition: service_started
+        required: false
+
+  # The vendor's Privatemode proxy, unchanged (contracts/sidecar.md). No host port: only main reaches it.
+  privatemode:
+    profiles: [privatemode]
+    # v1.64.0
+    image: ghcr.io/edgelesssys/privatemode/privatemode-proxy@sha256:cf046abd3f6cbccccc69cc742533607235b756cb497f8d23d4b02f42fc223334
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/workspace:uid=10001,gid=10001,mode=0700"]
+    restart: unless-stopped
+    secrets: [privatemode_api_key]
+    # Every behaviour the deployment relies on is set, so an image update can't change it.
+    command:
+      - --api-key
+      - "@/run/secrets/privatemode_api_key"
+      - --api-key-fallback
+      - always
+      - --disable-prompt-cache=false
+      - --prompt-cache-salt
+      - random
+      - --nvidia-ocsp-revoked-grace-period
+      - "0"
+      - --nvidia-ocsp-allow-unknown=true
+      - --log-format
+      - json
+      - --dump-requests=false
+      - --workspace
+      - /workspace
+      - --listen-address
+      - 0.0.0.0
+      - --port
+      - "8080"
+
+volumes:
+  traces: {}
+
+secrets:
+  privatemode_api_key:
+    file: ${PII_DEPLOY_PRIVATEMODE_KEY_FILE:-${HOME}/.config/privatemode/api-key}

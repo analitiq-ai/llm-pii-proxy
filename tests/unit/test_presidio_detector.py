@@ -1,13 +1,16 @@
+import socket
 import threading
 from dataclasses import dataclass
 
 import pytest
+import tldextract
 
 from llm_pii_proxy.detection import Stage, trim_span
 from llm_pii_proxy.detection.presidio import (
     ENTITY_CATEGORIES,
     NER_CHUNK_CHARS,
     PresidioDetector,
+    build_engine,
 )
 from llm_pii_proxy.vault import Category
 from tests.conftest import FIXTURES
@@ -168,3 +171,22 @@ async def test_code_and_prose_numbers_are_not_addresses(detector):
     )
     (spans,) = await detector.detect([text])
     assert not [s for s in spans if s.category is Category.ADDRESS]
+
+
+def test_email_found_with_no_network_attempt(monkeypatch, tmp_path):
+    # The container starts with no network (research R8). tldextract falls back to its bundled
+    # list when a fetch fails, so the email being found proves nothing: no connect may be tried.
+    monkeypatch.setattr(
+        tldextract.tldextract, "TLD_EXTRACTOR", tldextract.TLDExtract(cache_dir=str(tmp_path))
+    )
+    attempts = []
+
+    def refuse(sock, address):
+        attempts.append(address)
+        raise OSError("network disabled in this test")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    engine = build_engine()
+    results = engine.analyze("mail jane.doe@example.co.uk", language="en")
+    assert "EMAIL_ADDRESS" in {r.entity_type for r in results}
+    assert attempts == []

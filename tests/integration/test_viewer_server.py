@@ -1,6 +1,7 @@
 """The trace viewer's server: the page's files and the configured directory's trace files, answered
 only for requests addressed to its loopback address."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -110,12 +111,14 @@ def test_requests_addressed_to_another_host_are_refused(tmp_path, host):
         assert f"http://localhost:{PORT}/" in response.text
 
 
-def test_main_refuses_a_missing_trace_directory(tmp_path, monkeypatch):
+def test_main_refuses_a_missing_trace_directory(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("PII_PROXY_TRACE_DIR", str(tmp_path / "missing"))
     monkeypatch.setattr(viewer_main.uvicorn, "run", pytest.fail)
     with pytest.raises(SystemExit) as exit_info:
         viewer_main.main()
-    assert "missing" in str(exit_info.value)
+    assert exit_info.value.code == 2
+    [record] = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    assert record["level"] == "ERROR" and "missing" in record["msg"]
 
 
 def test_main_serves_the_configured_directory_on_loopback(tmp_path, monkeypatch, capsys):
@@ -127,6 +130,7 @@ def test_main_serves_the_configured_directory_on_loopback(tmp_path, monkeypatch,
     viewer_main.main()
     [(app, kwargs)] = calls
     assert kwargs == {"host": "127.0.0.1", "port": 9123, "log_config": None}
-    assert "http://127.0.0.1:9123/" in capsys.readouterr().out
+    [record] = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    assert "http://127.0.0.1:9123/" in record["msg"]
     served = TestClient(app, base_url="http://127.0.0.1:9123").get("/traces").json()
     assert served == {"files": [{"name": "a.jsonl", "text": "first\n"}]}

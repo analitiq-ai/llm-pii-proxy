@@ -6,7 +6,7 @@ developer's own key file and never print it.
 ## Prerequisites
 
 - Docker Desktop (macOS), or Docker Engine 28.3.3 or later (Linux) with its default firewall rules
-  (`DOCKER_INSECURE_NO_IPTABLES_RAW` unset) and SELinux labelling off (Docker CE's default); Compose v2; amd64
+  (`DOCKER_INSECURE_NO_IPTABLES_RAW` unset) and SELinux labelling off (Docker CE's default); Compose 2.38 or later; amd64
   or arm64. Older engines let other machines on
   the network reach the containers (spec Assumptions).
 - For a release: its `compose.yaml` and `.env.example` in one directory. GitHub renames an asset whose name

@@ -305,7 +305,7 @@ the published image's signature and dependency list against the commit it names.
   in CI (SC-002).
 - One developer per deployment; a shared or team deployment stays out of scope (see Input).
 - Docker Desktop on macOS, or Docker Engine 28.3.3 or later on Linux with its default firewall rules
-  (`DOCKER_INSECURE_NO_IPTABLES_RAW` unset, no `nat-unprotected` gateway mode) and its SELinux labelling off (Docker CE's default; with it on, a mounted home file can't be read whatever its mode); Compose v2;
+  (`DOCKER_INSECURE_NO_IPTABLES_RAW` unset, no `nat-unprotected` gateway mode) and its SELinux labelling off (Docker CE's default; with it on, a mounted home file can't be read whatever its mode); Compose 2.38 or later;
   amd64 or arm64.
   Older engines let hosts on the local network reach a container's servers by its address, published or not,
   and 28.2.0 to 28.3.2 could expose ports published on `127.0.0.1`. Docker Desktop keeps its containers in a

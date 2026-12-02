@@ -108,8 +108,8 @@ flowchart LR
 
 Every step is a command; an agent can run them top to bottom. Linux or macOS, x86-64 or ARM.
 
-1. Prerequisites: Docker Desktop (macOS), or Docker Engine 28.3.3 or later with Compose v2 (Linux; see
-   [Loopback only](#guarantees)), and the [GitHub CLI](https://cli.github.com) (`gh`).
+1. Prerequisites: Docker Desktop (macOS), or Docker Engine 28.3.3 or later with Compose 2.38 or later
+   (Linux; see [Loopback only](#guarantees)), and the [GitHub CLI](https://cli.github.com) (`gh`).
 
 2. Download the latest release's `compose.yaml` and `.env.example` into a folder of their own, and check that
    `compose.yaml` is the file the release published: it names the image by digest. GitHub renames an asset

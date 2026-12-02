@@ -20,7 +20,7 @@ Interfaces: [contracts/](contracts/). Validation: [quickstart.md](quickstart.md)
 ## Technical Context
 
 **Language/Version**: Python 3.13 (uv); Go 1.27.4 for the secret detector, unchanged; Dockerfile (BuildKit),
-Compose v2, GitHub Actions.
+Compose 2.38 or later (CI pins 2.38.2), GitHub Actions.
 
 **Primary Dependencies**: unchanged at run time (Starlette, uvicorn 0.54, httpx, Presidio, spaCy
 `en_core_web_lg` 3.8.0, gitleaks v8.30.1, `pdftoppm`); no new Python package (`tldextract`, already locked

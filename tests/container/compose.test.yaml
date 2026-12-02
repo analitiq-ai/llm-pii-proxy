@@ -19,7 +19,8 @@ services:
         target: /stubs/stubs.py
         read_only: true
     # Its own check: the image's would never pass for a stub. A disabled check is no way out:
-    # Compose 2.38 (GitHub's runners) fails `up --wait` with "has no healthcheck configured".
+    # Compose 2.38 (the oldest supported, pinned in CI) fails `up --wait` with "has no healthcheck
+    # configured".
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9000), 1)"]
       interval: 10s

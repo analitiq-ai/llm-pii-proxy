@@ -18,9 +18,13 @@ services:
         source: ./tests/container/stubs.py
         target: /stubs/stubs.py
         read_only: true
-    # Otherwise it inherits the image's check, never turns healthy, and `up --wait` fails.
+    # Its own check: the image's would never pass for a stub. A disabled check is no way out:
+    # Compose 2.38 (GitHub's runners) fails `up --wait` with "has no healthcheck configured".
     healthcheck:
-      disable: true
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9000), 1)"]
+      interval: 10s
+      start_period: 30s
+      start_interval: 1s
 
   # The vendor sidecar replaced by a stub; its secret, user, read-only root, capabilities and
   # `/workspace` tmpfs stay as compose.yaml sets them.
@@ -34,4 +38,7 @@ services:
         target: /stubs/stubs.py
         read_only: true
     healthcheck:
-      disable: true
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8080), 1)"]
+      interval: 10s
+      start_period: 30s
+      start_interval: 1s

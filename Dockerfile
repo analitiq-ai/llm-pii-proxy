@@ -8,10 +8,10 @@
 ARG DEBIAN_SNAPSHOT=20261201T000000Z
 
 # ghcr.io/astral-sh/uv:0.9.1
-FROM ghcr.io/astral-sh/uv:0.9.1@sha256:3b368e735c0227077902233a73c5ba17a3c2097ecdd83049cbaf2aa83adc8a20 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
 
 # python:3.13-slim-trixie
-FROM python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS build
+FROM python:3.15-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS build
 ARG DEBIAN_SNAPSHOT
 RUN apt-get -o APT::Snapshot=${DEBIAN_SNAPSHOT} update \
     && apt-get -o APT::Snapshot=${DEBIAN_SNAPSHOT} install -y --no-install-recommends \
@@ -30,7 +30,7 @@ COPY src src
 RUN uv sync --frozen --no-dev --compile-bytecode --no-editable
 
 # python:3.13-slim-trixie
-FROM python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS run
+FROM python:3.15-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS run
 ARG DEBIAN_SNAPSHOT
 ARG REVISION=unknown
 ARG VERSION=dev

@@ -5,7 +5,7 @@
 # digest, OS packages by the Debian snapshot below, Python packages by uv.lock, Go and its modules by
 # scripts/build-secret-detector.sh (research R5, R7).
 
-ARG DEBIAN_SNAPSHOT=20261201T000000Z
+ARG DEBIAN_SNAPSHOT=20261207T000000Z
 
 # ghcr.io/astral-sh/uv:0.9.1
 FROM ghcr.io/astral-sh/uv:0.9.1@sha256:3b368e735c0227077902233a73c5ba17a3c2097ecdd83049cbaf2aa83adc8a20 AS uv
